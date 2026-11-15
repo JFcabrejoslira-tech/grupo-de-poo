@@ -1,6 +1,3 @@
-// SISTEMA INTELIGENTE DE GESTION DE PARQUEO VEHICULAR - VERSION AVANZADA
-// Usa: funciones, matriz dinamica (new/delete), struct (anidado y con punteros),
-//      string (find, substr, erase, length), cctype y archivos de texto (fstream)
 #include <iostream>
 #include <string>
 #include <cctype>
@@ -8,52 +5,52 @@
 using namespace std;
 
 string TIPOS[4] = {"", "Auto", "Moto", "Discapacitado"};
-float TARIFA[4] = {0, 5, 3, 0};  // soles por hora (Discapacitado = gratis)
+float TARIFA[4] = {0, 5, 3, 0};
 
 struct Vehiculo {
     string placa;
     string propietario;
-    string horaIngreso;  // formato HH:MM
+    string horaIngreso;
 };
 
 struct Espacio {
-    string codigo;  // A1, A2, B1...
-    int tipo;       // 1=Auto, 2=Moto, 3=Discapacitado
-    char estado;    // 'L'=Libre, 'O'=Ocupado, 'R'=Reservado
-    Vehiculo v;     // struct anidado: vehiculo que ocupa o reserva el espacio
+    string codigo;
+    int tipo;
+    char estado;
+    Vehiculo v;
 };
 
 struct Parqueo {
-    Espacio **mapa;  // matriz dinamica de espacios
+    Espacio **mapa;
     int F, C;
     int totalRegistrados;
     float recaudacion;
 };
 
-void guardarDatos(const Parqueo &p);  // prototipo (se define mas abajo)
+void guardarDatos(const Parqueo &p);
 
-// ---------------- FUNCIONES DE APOYO ----------------
 string mayusculas(string s) {
     for (int i = 0; i < s.length(); i++)
         s[i] = toupper(s[i]);
     return s;
 }
 
-int minutos(string h) {  // "08:30" -> 510
+int minutos(string h) {
     return ((h[0] - '0') * 10 + (h[1] - '0')) * 60 + (h[3] - '0') * 10 + (h[4] - '0');
 }
 
 string leerHora(string mensaje) {
-    string h;
-    bool valida;
-    do {
-        cout << mensaje;
-        cin >> h;
-        valida = h.length() == 5 && isdigit(h[0]) && isdigit(h[1]) && h[2] == ':'
-                 && isdigit(h[3]) && isdigit(h[4]) && h < "24:00" && h[3] <= '5';
-        if (!valida) cout << "Formato invalido (use HH:MM).\n";
-    } while (!valida);
-    return h;
+    int h, m;
+    cout << mensaje << endl;
+    do { cout << "  Hora (0-23): "; cin >> h; } while (h < 0 || h > 23);
+    do { cout << "  Minutos (0-59): "; cin >> m; } while (m < 0 || m > 59);
+    string hora = "";
+    hora += char('0' + h / 10);
+    hora += char('0' + h % 10);
+    hora += ":";
+    hora += char('0' + m / 10);
+    hora += char('0' + m % 10);
+    return hora;
 }
 
 int leerTipo() {
@@ -65,14 +62,13 @@ int leerTipo() {
     return t;
 }
 
-string campo(string &linea) {  // saca el primer campo separado por '|'
+string campo(string &linea) {
     int pos = linea.find("|");
     string c = linea.substr(0, pos);
     linea.erase(0, pos + 1);
     return c;
 }
 
-// ---------------- 1. GESTION DE ESPACIOS ----------------
 void liberar(Parqueo &p) {
     for (int i = 0; i < p.F; i++) delete[] p.mapa[i];
     if (p.F > 0) delete[] p.mapa;
@@ -85,8 +81,8 @@ void crearMatriz(Parqueo &p) {
         p.mapa[i] = new Espacio[p.C];
         for (int j = 0; j < p.C; j++) {
             p.mapa[i][j].codigo = "";
-            p.mapa[i][j].codigo += char('A' + i);  // fila = letra
-            p.mapa[i][j].codigo += char('1' + j);  // columna = numero
+            p.mapa[i][j].codigo += char('A' + i);
+            p.mapa[i][j].codigo += char('1' + j);
             p.mapa[i][j].estado = 'L';
         }
     }
@@ -121,7 +117,6 @@ void mostrarMapa(const Parqueo &p) {
     }
 }
 
-// Devuelve un puntero al espacio que cumple la condicion, o NULL si no existe
 Espacio *buscarPlaca(Parqueo &p, string placa, char estado) {
     for (int i = 0; i < p.F; i++)
         for (int j = 0; j < p.C; j++)
@@ -138,8 +133,6 @@ Espacio *buscarLibre(Parqueo &p, int tipo) {
     return NULL;
 }
 
-// ---------------- 5. ARCHIVOS ----------------
-// Guarda parqueo.txt (estado de espacios) y vehiculos.txt (vehiculos dentro)
 void guardarDatos(const Parqueo &p) {
     ofstream arch("parqueo.txt");
     arch << p.F << " " << p.C << " " << p.totalRegistrados << " " << p.recaudacion << endl;
@@ -152,7 +145,7 @@ void guardarDatos(const Parqueo &p) {
         }
     arch.close();
 
-    ofstream archV("vehiculos.txt");  // ABC123|Carlos Perez|Auto|08:30|A1
+    ofstream archV("vehiculos.txt");
     for (int i = 0; i < p.F; i++)
         for (int j = 0; j < p.C; j++)
             if (p.mapa[i][j].estado == 'O')
@@ -179,13 +172,13 @@ void cargarDatos(Parqueo &p) {
         }
     arch.close();
 
-    ifstream archV("vehiculos.txt");  // vuelve a ubicar los vehiculos dentro
+    ifstream archV("vehiculos.txt");
     string linea;
     while (getline(archV, linea)) {
         Vehiculo v;
         v.placa = campo(linea);
         v.propietario = campo(linea);
-        campo(linea);  // el tipo ya esta en el espacio
+        campo(linea);
         v.horaIngreso = campo(linea);
         string codigo = linea;
         for (int i = 0; i < p.F; i++)
@@ -199,7 +192,6 @@ void cargarDatos(Parqueo &p) {
     cout << "Datos cargados.\n";
 }
 
-// ---------------- 2. REGISTRO DE VEHICULOS ----------------
 void reservar(Parqueo &p) {
     string placa;
     cout << "Placa a reservar: ";
@@ -225,11 +217,11 @@ void registrarIngreso(Parqueo &p) {
     cout << "Placa: ";
     cin >> placa;
     placa = mayusculas(placa);
-    if (buscarPlaca(p, placa, 'O') != NULL) {  // validar duplicidad
+    if (buscarPlaca(p, placa, 'O') != NULL) {
         cout << "Error: esa placa ya esta dentro del parqueo.\n";
         return;
     }
-    Espacio *e = buscarPlaca(p, placa, 'R');  // si tiene reserva, usa ese espacio
+    Espacio *e = buscarPlaca(p, placa, 'R');
     if (e != NULL)
         cout << "Tiene reserva en " << e->codigo << endl;
     else
@@ -242,14 +234,13 @@ void registrarIngreso(Parqueo &p) {
     cin.ignore();
     getline(cin, e->v.propietario);
     e->v.placa = placa;
-    e->v.horaIngreso = leerHora("Hora de ingreso (HH:MM): ");
+    e->v.horaIngreso = leerHora("Ingreso:");
     e->estado = 'O';
     p.totalRegistrados++;
     guardarDatos(p);
-    cout << "Espacio asignado: " << e->codigo << endl;
+    cout << "Espacio asignado: " << e->codigo << " a las " << e->v.horaIngreso << endl;
 }
 
-// ---------------- 3. SALIDA DE VEHICULOS ----------------
 void registrarSalida(Parqueo &p) {
     string placa;
     cout << "Placa: ";
@@ -259,29 +250,32 @@ void registrarSalida(Parqueo &p) {
         cout << "Placa no encontrada.\n";
         return;
     }
-    string salida;
-    do {
-        salida = leerHora("Hora de salida (HH:MM): ");
-    } while (minutos(salida) < minutos(e->v.horaIngreso));
+    cout << "Hora de ingreso: " << e->v.horaIngreso << endl;
+    string salida = leerHora("Salida:");
+    while (minutos(salida) < minutos(e->v.horaIngreso)) {
+        cout << "La salida no puede ser antes del ingreso.\n";
+        salida = leerHora("Salida:");
+    }
 
     int mins = minutos(salida) - minutos(e->v.horaIngreso);
-    int horas = (mins + 59) / 60;  // fraccion de hora se cobra completa
-    if (horas == 0) horas = 1;     // minimo 1 hora
+    int horas = (mins + 59) / 60;
+    if (horas == 0) horas = 1;
     float pago = horas * TARIFA[e->tipo];
-    cout << "Tiempo estacionado: " << horas << " hora(s)\n";
+    cout << "Ingreso: " << e->v.horaIngreso << "  Salida: " << salida << endl;
+    cout << "Tiempo estacionado: " << mins / 60 << " hora(s) y " << mins % 60 << " minuto(s)\n";
+    cout << "Horas cobradas: " << horas << endl;
     cout << "Pago total: S/ " << pago << endl;
     p.recaudacion += pago;
 
-    ofstream hist("historial.txt", ios::app);  // ABC123|08:00|10:00|10 soles
+    ofstream hist("historial.txt", ios::app);
     hist << e->v.placa << "|" << e->v.horaIngreso << "|" << salida << "|" << pago << " soles" << endl;
     hist.close();
 
-    e->estado = 'L';  // liberar espacio
+    e->estado = 'L';
     e->v.placa = "";
     guardarDatos(p);
 }
 
-// ---------------- 4. REPORTES ----------------
 void espaciosDisponibles(const Parqueo &p) {
     int porTipo[4] = {0, 0, 0, 0};
     for (int i = 0; i < p.F; i++)
@@ -314,7 +308,6 @@ void vehiculosRegistrados(const Parqueo &p) {
                      << p.mapa[i][j].v.horaIngreso << "\t" << p.mapa[i][j].codigo << endl;
 }
 
-// ---------------- 6. MENU PRINCIPAL ----------------
 int main() {
     Parqueo p;
     p.F = 0;
