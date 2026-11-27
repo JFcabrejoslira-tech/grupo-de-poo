@@ -797,47 +797,18 @@ class GestorArchivos:
     def __init__(self, archivo):
         self.__archivo = archivo
         self.__omitidas = 0
-        self.__sinExcel = False
-        self.__origen = archivo
 
     @property
     def archivo(self):
         return self.__archivo
 
-    # De donde se cargaron los datos: el libro de Excel o los archivos CSV
-    @property
-    def origen(self):
-        return self.__origen
-
-    # pandas necesita la libreria openpyxl para el Excel; si falta, se usan archivos CSV
-    def __avisarCsv(self):
-        if not self.__sinExcel:
-            self.__sinExcel = True
-            self.__origen = "archivos CSV"
-            print("Aviso: pandas necesita la libreria openpyxl para usar el Excel (pip install openpyxl).")
-            print("Los datos se guardaran en archivos CSV: donantes.csv, lotes.csv, entregas.csv, etc.")
-
-    # Lee una tabla guardada en un archivo CSV (hoja.csv); si no existe devuelve una tabla vacia
-    def __leerCsv(self, hoja, columnas):
-        try:
-            tabla = pd.read_csv(f"{hoja}.csv", dtype=str)
-        except FileNotFoundError:
-            return pd.DataFrame(columns=columnas)
-        except ValueError:
-            return pd.DataFrame(columns=columnas)
-        self.__origen = "archivos CSV"
-        return tabla
-
-    # Lee una hoja del Excel (o su CSV) como texto; dtype=str evita que un DNI que empieza con 0
-    # pierda ese cero. Si la hoja o una columna no existen devuelve una tabla vacia
+    # Lee una hoja como texto (dtype=str) para que un DNI que empieza con 0 no pierda ese cero;
+    # si el archivo, la hoja o una columna no existen devuelve una tabla vacia
     def __leer(self, hoja, columnas):
         try:
             tabla = pd.read_excel(self.__archivo, sheet_name=hoja, dtype=str)
-        except ImportError:
-            self.__avisarCsv()
-            tabla = self.__leerCsv(hoja, columnas)
         except FileNotFoundError:
-            tabla = self.__leerCsv(hoja, columnas)
+            return pd.DataFrame(columns=columnas)
         except ValueError:
             return pd.DataFrame(columns=columnas)
         for columna in columnas:
@@ -924,24 +895,18 @@ class GestorArchivos:
                 "lotes": pd.DataFrame(lotes, columns=COLS_LOTE),
                 "entregas": pd.DataFrame(self.__filas(banco.entregas.values()), columns=COLS_ENTREGA)}
 
-    # ExcelWriter guarda las seis hojas en un solo archivo; sin openpyxl se usa un CSV por tabla
+    # ExcelWriter permite guardar las seis hojas en un solo archivo
     def guardar(self, banco):
         tablas = self.__tablas(banco)
-        if not self.__sinExcel:
-            try:
-                excel = pd.ExcelWriter(self.__archivo)
-                for hoja in tablas:
-                    tablas[hoja].to_excel(excel, sheet_name=hoja, index=False)
-                excel.close()
-                return True
-            except ImportError:
-                self.__avisarCsv()
-            except PermissionError:
-                print(f"Error: no se pudo guardar {self.__archivo}; cierrelo si esta abierto en Excel.")
-                return False
-        for hoja in tablas:
-            tablas[hoja].to_csv(f"{hoja}.csv", index=False)
-        return True
+        try:
+            excel = pd.ExcelWriter(self.__archivo)
+            for hoja in tablas:
+                tablas[hoja].to_excel(excel, sheet_name=hoja, index=False)
+            excel.close()
+            return True
+        except PermissionError:
+            print(f"Error: no se pudo guardar {self.__archivo}; cierrelo si esta abierto en Excel.")
+            return False
 
 
 # Calcula los reportes e indicadores con pandas y los muestra en consola
@@ -1307,7 +1272,7 @@ class Aplicacion:
     def iniciar(self):
         print("===== AlimGest: Sistema de Gestion de Banco de Alimentos =====")
         omitidas = self.__archivos.cargar(self.__banco)
-        print(f"Datos cargados de {self.__archivos.origen}: {len(self.__banco.donantes)} donantes, "
+        print(f"Datos cargados de {self.__archivos.archivo}: {len(self.__banco.donantes)} donantes, "
               f"{len(self.__banco.beneficiarios)} beneficiarios, {len(self.__banco.productos)} "
               f"productos,\n{len(self.__banco.donaciones)} donaciones ({len(self.__banco.lotes)} "
               f"lotes) y {len(self.__banco.entregas)} entregas.")
