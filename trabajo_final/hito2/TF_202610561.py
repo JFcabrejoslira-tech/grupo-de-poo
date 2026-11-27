@@ -7,22 +7,28 @@ import matplotlib.pyplot as plt
 # Constantes: opciones y limites fijos del programa
 TIPOS_DONANTE = ("Empresa", "Mercado", "Persona")
 TIPOS_ORG = ("Comedor Popular", "Albergue", "Olla Comun", "Otra")
-CATEGORIAS = ("Granos", "Conservas", "Lacteos", "Frutas/Verduras", "Otra")
+CATEGORIAS = ("Granos", "Conservas", "Lacteos", "Frutas/Verduras", "Carnes", "Otra")
 UNIDADES = ("Kg", "Litros", "Unidades")
+# Envase o presentacion en que se dona y se recibe cada producto
+PRESENTACIONES = ("Bolsa", "Botella", "Lata", "Caja", "Saco", "Bandeja", "Paquete")
+# Condiciones aceptadas al donar; un alimento que no esta fresco o esta en mal estado se rechaza
+CONDICIONES = ("Fresco", "Refrigerado", "Congelado", "Envasado")
+RECHAZO = "No fresco o en mal estado"
 DIAS_ALERTA = 7
 MAX_CANT = 1000000
 
 # Archivo Excel con los datos y columnas de cada una de sus hojas
 ARCHIVO = "AlimGest.xlsx"
-COLS_DONANTE = ["codigo", "nombre", "tipo", "contacto"]
+COLS_DONANTE = ["codigo", "nombre", "tipo", "documento", "contacto"]
 COLS_BENEF = ["codigo", "nombre", "tipo", "personas"]
-COLS_PRODUCTO = ["codigo", "nombre", "categoria", "unidad"]
+COLS_PRODUCTO = ["codigo", "nombre", "categoria", "unidad", "presentacion"]
 COLS_DONACION = ["codigo", "donante", "fecha"]
-COLS_LOTE = ["codigo", "donacion", "producto", "ingreso", "vence", "recibido", "disponible", "perdido"]
+COLS_LOTE = ["codigo", "donacion", "producto", "condicion", "ingreso", "vence", "recibido", "disponible",
+             "perdido"]
 COLS_ENTREGA = ["codigo", "beneficiario", "fecha", "lote", "cantidad"]
 
 # Colores de los graficos: uno fijo por categoria, en el mismo orden que CATEGORIAS
-COLORES = ("#2a78d6", "#eb6834", "#1baf7a", "#eda100", "#e87ba4")
+COLORES = ("#2a78d6", "#eb6834", "#1baf7a", "#eda100", "#6250d6", "#e87ba4")
 COLOR_SERIE = "#2a78d6"
 COLOR_GUIA = "#52514e"
 
@@ -153,6 +159,15 @@ def leerFechaHasta(mensaje, hoy):
     return fecha
 
 
+# DNI para personas: 8 digitos. RUC para empresas y mercados: 11 digitos que empiezan con 10 o 20
+def docValido(tipo, documento):
+    if not documento.isdigit():
+        return False
+    if tipo == "Persona":
+        return len(documento) == 8
+    return len(documento) == 11 and documento[:2] in ("10", "20")
+
+
 # Fecha actual del computador en formato AAAA-MM-DD (pandas la convierte a texto)
 def fechaHoy():
     return str(pd.to_datetime("today"))[:10]
@@ -194,20 +209,35 @@ class Entidad(ABC):
 
 
 class Donante(Entidad):
-    def __init__(self, codigo, nombre, tipo, contacto):
+    def __init__(self, codigo, nombre, tipo, documento, contacto):
         super().__init__(codigo, nombre)
-        self.tipo = tipo
+        self.asignarTipo(tipo, documento)
         self.contacto = contacto
 
     @property
     def tipo(self):
         return self.__tipo
 
-    @tipo.setter
-    def tipo(self, tipo):
+    @property
+    def documento(self):
+        return self.__documento
+
+    # Las personas se identifican con DNI y las empresas y mercados con RUC
+    @property
+    def tipoDoc(self):
+        if self.__tipo == "Persona":
+            return "DNI"
+        return "RUC"
+
+    # El tipo y el documento se validan juntos porque el documento depende del tipo
+    def asignarTipo(self, tipo, documento):
+        documento = str(documento).strip()
         if tipo not in TIPOS_DONANTE:
             raise ValueError(f"tipo de donante no valido: {tipo}")
+        if not docValido(tipo, documento):
+            raise ValueError(f"documento no valido para el tipo {tipo}: {documento}")
         self.__tipo = tipo
+        self.__documento = documento
 
     @property
     def contacto(self):
@@ -221,11 +251,12 @@ class Donante(Entidad):
         self.__contacto = contacto
 
     def aFila(self):
-        return {"codigo": self.codigo, "nombre": self.nombre,
-                "tipo": self.__tipo, "contacto": self.__contacto}
+        return {"codigo": self.codigo, "nombre": self.nombre, "tipo": self.__tipo,
+                "documento": self.__documento, "contacto": self.__contacto}
 
     def __str__(self):
-        return f"{self.codigo:8}{self.nombre:28}{self.__tipo:10}{self.__contacto}"
+        return (f"{self.codigo:8}{self.nombre:28}{self.__tipo:9}{self.tipoDoc} {self.__documento:12}"
+                f"{self.__contacto}")
 
 
 class Beneficiario(Entidad):
@@ -264,10 +295,11 @@ class Beneficiario(Entidad):
 
 
 class Producto(Entidad):
-    def __init__(self, codigo, nombre, categoria, unidad):
+    def __init__(self, codigo, nombre, categoria, unidad, presentacion):
         super().__init__(codigo, nombre)
         self.categoria = categoria
         self.unidad = unidad
+        self.presentacion = presentacion
 
     @property
     def categoria(self):
@@ -289,22 +321,36 @@ class Producto(Entidad):
             raise ValueError(f"unidad no valida: {unidad}")
         self.__unidad = unidad
 
+    # Envase en que se dona y se recibe: bolsa, botella, lata, etc.
+    @property
+    def presentacion(self):
+        return self.__presentacion
+
+    @presentacion.setter
+    def presentacion(self, presentacion):
+        if presentacion not in PRESENTACIONES:
+            raise ValueError(f"presentacion no valida: {presentacion}")
+        self.__presentacion = presentacion
+
     def aFila(self):
-        return {"codigo": self.codigo, "nombre": self.nombre,
-                "categoria": self.__categoria, "unidad": self.__unidad}
+        return {"codigo": self.codigo, "nombre": self.nombre, "categoria": self.__categoria,
+                "unidad": self.__unidad, "presentacion": self.__presentacion}
 
     def __str__(self):
-        return f"{self.codigo:8}{self.nombre:20}{self.__categoria:16}{self.__unidad}"
+        return (f"{self.codigo:8}{self.nombre:20}{self.__categoria:16}{self.__unidad:10}"
+                f"{self.__presentacion}")
 
 
 # Cantidad concreta de un producto que llega en una donacion
 class Lote:
-    def __init__(self, codigo, producto, ingreso, vence, recibido, disponible, perdido):
+    def __init__(self, codigo, producto, condicion, ingreso, vence, recibido, disponible, perdido):
         recibido = float(recibido)
         disponible = float(disponible)
         perdido = float(perdido)
         if not isinstance(producto, Producto):
             raise ValueError("el producto del lote debe ser de tipo Producto")
+        if condicion not in CONDICIONES:
+            raise ValueError(f"condicion no aceptada: {condicion}")
         if not fechaValida(ingreso) or not fechaValida(vence):
             raise ValueError("fecha del lote no valida")
         if aDias(vence) < aDias(ingreso):
@@ -315,6 +361,7 @@ class Lote:
             raise ValueError("el saldo del lote no cuadra con lo recibido")
         self.__codigo = str(codigo).strip().upper()
         self.__producto = producto
+        self.__condicion = condicion
         self.__ingreso = ingreso
         self.__vence = vence
         self.__recibido = recibido
@@ -329,6 +376,11 @@ class Lote:
     @property
     def producto(self):
         return self.__producto
+
+    # Condicion en que llego: fresco, refrigerado, congelado o envasado
+    @property
+    def condicion(self):
+        return self.__condicion
 
     @property
     def ingreso(self):
@@ -389,8 +441,8 @@ class Lote:
 
     def aFila(self):
         return {"codigo": self.__codigo, "producto": self.__producto.codigo,
-                "ingreso": self.__ingreso, "vence": self.__vence, "recibido": self.__recibido,
-                "disponible": self.__disponible, "perdido": self.__perdido}
+                "condicion": self.__condicion, "ingreso": self.__ingreso, "vence": self.__vence,
+                "recibido": self.__recibido, "disponible": self.__disponible, "perdido": self.__perdido}
 
 
 # Clase abstracta: operacion registrada en una fecha (donacion o entrega)
@@ -453,8 +505,8 @@ class Donacion(Movimiento):
         return self.__lotes[:]
 
     # Composicion: la donacion crea sus lotes; el ingreso es la fecha de la donacion
-    def agregarLote(self, codigo, producto, vence, recibido, disponible, perdido):
-        lote = Lote(codigo, producto, self.fecha, vence, recibido, disponible, perdido)
+    def agregarLote(self, codigo, producto, condicion, vence, recibido, disponible, perdido):
+        lote = Lote(codigo, producto, condicion, self.fecha, vence, recibido, disponible, perdido)
         self.__lotes.append(lote)
         return lote
 
@@ -598,6 +650,13 @@ class BancoAlimentos:
     def buscarLote(self, codigo):
         return self.__lotes.get(codigo)
 
+    # Codigo del donante que ya tiene ese DNI o RUC ("" si nadie lo tiene)
+    def docRegistrado(self, documento):
+        for donante in self.__donantes.values():
+            if donante.documento == documento:
+                return donante.codigo
+        return ""
+
     # Cambia la llave del diccionario y el codigo del objeto
     def cambiarCodDon(self, viejo, nuevo):
         donante = self.__donantes.pop(viejo)
@@ -636,10 +695,10 @@ class BancoAlimentos:
         self.__donaciones[donacion.codigo] = donacion
         return donacion
 
-    def agregarLote(self, donacion, codigo, producto, vence, recibido, disponible, perdido):
+    def agregarLote(self, donacion, codigo, producto, condicion, vence, recibido, disponible, perdido):
         if not isinstance(donacion, Donacion):
             raise ValueError("el lote debe pertenecer a una donacion registrada")
-        lote = donacion.agregarLote(codigo, producto, vence, recibido, disponible, perdido)
+        lote = donacion.agregarLote(codigo, producto, condicion, vence, recibido, disponible, perdido)
         self.__lotes[lote.codigo] = lote
         return lote
 
@@ -655,12 +714,12 @@ class BancoAlimentos:
                 return lote.codigo
         return ""
 
-    # Registra la donacion; detalle es una lista de tuplas (producto, cantidad, vence)
+    # Registra la donacion; detalle es una lista de tuplas (producto, condicion, cantidad, vence)
     def regDonacion(self, donante, fecha, detalle):
         donacion = self.crearDonacion(self.__nuevoCodigo("D", self.__donaciones), donante, fecha)
-        for producto, cantidad, vence in detalle:
+        for producto, condicion, cantidad, vence in detalle:
             codigo = self.__nuevoCodigo("L", self.__lotes)
-            self.agregarLote(donacion, codigo, producto, vence, cantidad, cantidad, 0.0)
+            self.agregarLote(donacion, codigo, producto, condicion, vence, cantidad, cantidad, 0.0)
         return donacion
 
     # Lotes del producto que se pueden entregar en esa fecha
@@ -697,9 +756,11 @@ class BancoAlimentos:
                               "donante": donante.nombre, "tipo": donante.tipo,
                               "fecha": donacion.fecha, "mes": donacion.mes, "lote": lote.codigo,
                               "producto": producto.nombre, "categoria": producto.categoria,
-                              "unidad": producto.unidad, "cantidad": lote.recibido})
+                              "condicion": lote.condicion, "unidad": producto.unidad,
+                              "cantidad": lote.recibido})
         return pd.DataFrame(filas, columns=["donacion", "codDon", "donante", "tipo", "fecha", "mes",
-                                            "lote", "producto", "categoria", "unidad", "cantidad"])
+                                            "lote", "producto", "categoria", "condicion", "unidad",
+                                            "cantidad"])
 
     def tablaEntregas(self):
         filas = []
@@ -720,13 +781,14 @@ class BancoAlimentos:
             producto = lote.producto
             filas.append({"lote": lote.codigo, "codProd": producto.codigo,
                           "producto": producto.nombre, "categoria": producto.categoria,
+                          "condicion": lote.condicion,
                           "unidad": producto.unidad, "ingreso": lote.ingreso, "vence": lote.vence,
                           "mesVence": lote.vence[:7], "dias": lote.diasParaVencer(self.__hoy),
                           "estado": lote.estado(self.__hoy), "recibido": lote.recibido,
                           "entregado": lote.entregado, "disponible": lote.disponible,
                           "perdido": lote.perdido})
-        return pd.DataFrame(filas, columns=["lote", "codProd", "producto", "categoria", "unidad",
-                                            "ingreso", "vence", "mesVence", "dias", "estado",
+        return pd.DataFrame(filas, columns=["lote", "codProd", "producto", "categoria", "condicion",
+                                            "unidad", "ingreso", "vence", "mesVence", "dias", "estado",
                                             "recibido", "entregado", "disponible", "perdido"])
 
 
@@ -758,7 +820,7 @@ class GestorArchivos:
     # Lee una tabla guardada en un archivo CSV (hoja.csv); si no existe devuelve una tabla vacia
     def __leerCsv(self, hoja, columnas):
         try:
-            tabla = pd.read_csv(f"{hoja}.csv")
+            tabla = pd.read_csv(f"{hoja}.csv", dtype=str)
         except FileNotFoundError:
             return pd.DataFrame(columns=columnas)
         except ValueError:
@@ -766,10 +828,11 @@ class GestorArchivos:
         self.__origen = "archivos CSV"
         return tabla
 
-    # Lee una hoja del Excel (o su CSV); si la hoja o una columna no existen devuelve una tabla vacia
+    # Lee una hoja del Excel (o su CSV) como texto; dtype=str evita que un DNI que empieza con 0
+    # pierda ese cero. Si la hoja o una columna no existen devuelve una tabla vacia
     def __leer(self, hoja, columnas):
         try:
-            tabla = pd.read_excel(self.__archivo, sheet_name=hoja)
+            tabla = pd.read_excel(self.__archivo, sheet_name=hoja, dtype=str)
         except ImportError:
             self.__avisarCsv()
             tabla = self.__leerCsv(hoja, columnas)
@@ -793,7 +856,8 @@ class GestorArchivos:
         for i in tabla.index:
             try:
                 banco.agregarDonante(Donante(tabla.loc[i, "codigo"], tabla.loc[i, "nombre"],
-                                             tabla.loc[i, "tipo"], tabla.loc[i, "contacto"]))
+                                             tabla.loc[i, "tipo"], tabla.loc[i, "documento"],
+                                             tabla.loc[i, "contacto"]))
             except ValueError:
                 self.__omitidas += 1
         tabla = self.__leer("beneficiarios", COLS_BENEF)
@@ -807,7 +871,8 @@ class GestorArchivos:
         for i in tabla.index:
             try:
                 banco.agregarProducto(Producto(tabla.loc[i, "codigo"], tabla.loc[i, "nombre"],
-                                               tabla.loc[i, "categoria"], tabla.loc[i, "unidad"]))
+                                               tabla.loc[i, "categoria"], tabla.loc[i, "unidad"],
+                                               tabla.loc[i, "presentacion"]))
             except ValueError:
                 self.__omitidas += 1
         tabla = self.__leer("donaciones", COLS_DONACION)
@@ -822,7 +887,7 @@ class GestorArchivos:
             try:
                 donacion = banco.buscarDonacion(str(tabla.loc[i, "donacion"]))
                 producto = banco.buscarProducto(str(tabla.loc[i, "producto"]))
-                banco.agregarLote(donacion, tabla.loc[i, "codigo"], producto,
+                banco.agregarLote(donacion, tabla.loc[i, "codigo"], producto, tabla.loc[i, "condicion"],
                                   str(tabla.loc[i, "vence"])[:10], tabla.loc[i, "recibido"],
                                   tabla.loc[i, "disponible"], tabla.loc[i, "perdido"])
             except ValueError:
@@ -1269,17 +1334,36 @@ class Aplicacion:
             print(f"Advertencia: {len(vencidos)} lote(s) vencidos con saldo "
                   f"({vencidos['disponible'].sum():.2f}); registre la perdida en el menu 6.")
 
+    # Pide el DNI (persona) o el RUC (empresa o mercado); no acepta uno que ya tenga otro donante
+    def __leerDocumento(self, tipo, codigo):
+        if tipo == "Persona":
+            mensaje = "DNI (8 digitos): "
+        else:
+            mensaje = "RUC (11 digitos): "
+        while True:
+            documento = leerTexto(mensaje)
+            dueno = self.__banco.docRegistrado(documento)
+            if not docValido(tipo, documento) and tipo == "Persona":
+                print("Error: el DNI debe tener 8 digitos.")
+            elif not docValido(tipo, documento):
+                print("Error: el RUC debe tener 11 digitos y empezar con 10 o 20.")
+            elif dueno != "" and dueno != codigo:
+                print(f"Error: ese documento ya pertenece al donante {dueno}.")
+            else:
+                return documento
+
     def regDonante(self):
         codigo = leerCodNuevo(self.__banco.donantes, "Codigo: ")
         nombre = leerTexto("Nombre o razon social: ")
         tipo = elegir("Tipo de donante:", TIPOS_DONANTE)
+        documento = self.__leerDocumento(tipo, codigo)
         contacto = leerTexto("Contacto: ")
-        self.__banco.agregarDonante(Donante(codigo, nombre, tipo, contacto))
+        self.__banco.agregarDonante(Donante(codigo, nombre, tipo, documento, contacto))
         self.__guardar()
         print("Donante registrado.")
 
     def listDonantes(self):
-        print(f"{'Codigo':8}{'Nombre':28}{'Tipo':10}Contacto")
+        print(f"{'Codigo':8}{'Nombre':28}{'Tipo':9}{'Documento':16}Contacto")
         for donante in self.__banco.donantes.values():
             print(donante)
 
@@ -1293,8 +1377,12 @@ class Aplicacion:
         print("Presione Enter para mantener el valor actual.")
         donante.nombre = mantener("Nombre", donante.nombre)
         donante.contacto = mantener("Contacto", donante.contacto)
+        # Si cambia el tipo tambien cambia el documento (DNI o RUC)
         if confirmar(f"Cambiar tipo ({donante.tipo})?"):
-            donante.tipo = elegir("Nuevo tipo:", TIPOS_DONANTE)
+            tipo = elegir("Nuevo tipo:", TIPOS_DONANTE)
+            donante.asignarTipo(tipo, self.__leerDocumento(tipo, codigo))
+        elif confirmar(f"Cambiar {donante.tipoDoc} ({donante.documento})?"):
+            donante.asignarTipo(donante.tipo, self.__leerDocumento(donante.tipo, codigo))
         nuevo = input(f"Nuevo codigo [{codigo}]: ").strip().upper()
         if nuevo in donantes and nuevo != codigo:
             print("Error: ese codigo ya existe, se mantiene el anterior.")
@@ -1343,12 +1431,13 @@ class Aplicacion:
         nombre = leerTexto("Nombre: ")
         categoria = elegir("Categoria:", CATEGORIAS)
         unidad = elegir("Unidad de medida:", UNIDADES)
-        self.__banco.agregarProducto(Producto(codigo, nombre, categoria, unidad))
+        presentacion = elegir("Presentacion (envase en que se dona y se recibe):", PRESENTACIONES)
+        self.__banco.agregarProducto(Producto(codigo, nombre, categoria, unidad, presentacion))
         self.__guardar()
         print("Producto registrado.")
 
     def listProductos(self):
-        print(f"{'Codigo':8}{'Nombre':20}{'Categoria':16}Unidad")
+        print(f"{'Codigo':8}{'Nombre':20}{'Categoria':16}{'Unidad':10}Presentacion")
         for producto in self.__banco.productos.values():
             print(producto)
 
@@ -1368,6 +1457,8 @@ class Aplicacion:
                   f"lotes registrados de este producto.")
         elif confirmar(f"Cambiar unidad ({producto.unidad})?"):
             producto.unidad = elegir("Nueva unidad:", UNIDADES)
+        if confirmar(f"Cambiar presentacion ({producto.presentacion})?"):
+            producto.presentacion = elegir("Nueva presentacion:", PRESENTACIONES)
         self.__guardar()
         print("Producto actualizado.")
 
@@ -1377,7 +1468,7 @@ class Aplicacion:
         if len(encontrados) == 0:
             print("No hay productos registrados en esta categoria.")
             return
-        print(f"{'Codigo':8}{'Nombre':20}{'Categoria':16}Unidad")
+        print(f"{'Codigo':8}{'Nombre':20}{'Categoria':16}{'Unidad':10}Presentacion")
         for producto in encontrados:
             print(producto)
 
@@ -1389,7 +1480,7 @@ class Aplicacion:
                 print("Lote descartado.")
                 return False
         for item in detalle:
-            if item[0] == producto and item[2] == vence:
+            if item[0] == producto and item[3] == vence:
                 print("Aviso: ya agrego este producto con la misma fecha de vencimiento.")
                 if not confirmar("Desea agregarlo como otro lote?"):
                     print("Lote descartado.")
@@ -1402,6 +1493,13 @@ class Aplicacion:
                 print("Lote descartado.")
                 return False
         return True
+
+    # Condicion en que llega el alimento; si no esta fresco o esta en mal estado devuelve ""
+    def __leerCondicion(self):
+        condicion = elegir("Condicion del producto al donarlo:", CONDICIONES + (RECHAZO,))
+        if condicion == RECHAZO:
+            return ""
+        return condicion
 
     # Una donacion puede traer varios productos; cada uno se guarda como un lote
     def regDonacion(self):
@@ -1419,14 +1517,18 @@ class Aplicacion:
             print(f"-- Lote {len(detalle) + 1} de la donacion --")
             producto = productos[leerCodExist(productos, "Codigo del producto: ")]
             unidad = producto.unidad
-            print(f"Producto seleccionado: {producto.nombre} ({unidad})")
-            cantidad = leerCantidad(f"Cantidad recibida ({unidad}): ")
-            vence = leerFecha("Fecha de vencimiento (AAAA-MM-DD): ")
-            while aDias(vence) < aDias(fecha):
-                print("Error: el vencimiento no puede ser antes de la donacion.")
+            print(f"Producto seleccionado: {producto.nombre} ({unidad}, en {producto.presentacion})")
+            condicion = self.__leerCondicion()
+            if condicion == "":
+                print("Lote rechazado: no se aceptan alimentos que no esten frescos o en buen estado.")
+            else:
+                cantidad = leerCantidad(f"Cantidad recibida ({unidad}): ")
                 vence = leerFecha("Fecha de vencimiento (AAAA-MM-DD): ")
-            if self.__aceptarLote(producto, vence, detalle):
-                detalle.append((producto, cantidad, vence))
+                while aDias(vence) < aDias(fecha):
+                    print("Error: el vencimiento no puede ser antes de la donacion.")
+                    vence = leerFecha("Fecha de vencimiento (AAAA-MM-DD): ")
+                if self.__aceptarLote(producto, vence, detalle):
+                    detalle.append((producto, condicion, cantidad, vence))
             otro = confirmar("Desea agregar otro producto a esta donacion?")
         if len(detalle) == 0:
             print("Registro de donacion cancelado: no se agrego ningun lote.")
@@ -1436,7 +1538,7 @@ class Aplicacion:
         print(f"Donacion {donacion.codigo} registrada con {len(donacion.lotes)} lote(s):")
         for lote in donacion.lotes:
             print(f"  {lote.codigo:6}{lote.producto.nombre:20}{lote.recibido:10.2f} "
-                  f"{lote.producto.unidad:9}{lote.estado(self.__banco.hoy)}")
+                  f"{lote.producto.unidad:9}{lote.condicion:12}{lote.estado(self.__banco.hoy)}")
 
     def listDonaciones(self):
         donaciones = self.__banco.donaciones
@@ -1459,11 +1561,12 @@ class Aplicacion:
             print("Este donante todavia no tiene donaciones registradas.")
             return
         print(f"Historial de donaciones de {donantes[codigo].nombre}:")
-        print(f"{'Donacion':10}{'Fecha':12}{'Lote':6}{'Producto':20}{'Cantidad':>10}  Unidad")
+        print(f"{'Donacion':10}{'Fecha':12}{'Lote':6}{'Producto':20}{'Condicion':12}{'Cantidad':>10}"
+              f"  Unidad")
         for i in tabla.index:
             print(f"{tabla.loc[i, 'donacion']:10}{tabla.loc[i, 'fecha']:12}{tabla.loc[i, 'lote']:6}"
-                  f"{tabla.loc[i, 'producto']:20}{tabla.loc[i, 'cantidad']:10.2f}  "
-                  f"{tabla.loc[i, 'unidad']}")
+                  f"{tabla.loc[i, 'producto']:20}{tabla.loc[i, 'condicion']:12}"
+                  f"{tabla.loc[i, 'cantidad']:10.2f}  {tabla.loc[i, 'unidad']}")
         numero = len(tabla.groupby("donacion").groups)
         print(f"Total: {numero} donacion(es), {len(tabla)} lote(s) y "
               f"{tabla['cantidad'].sum():.2f} recibidos.")
@@ -1481,7 +1584,8 @@ class Aplicacion:
         validos = {}
         for lote in self.__banco.lotesValidos(producto, fecha):
             validos[lote.codigo] = lote
-            print(f"  {lote.codigo}: {lote.disponible:.2f} disponibles, vence {lote.vence}")
+            print(f"  {lote.codigo}: {lote.disponible:.2f} disponibles, vence {lote.vence} "
+                  f"({lote.condicion})")
         if len(validos) == 0:
             print("No hay lotes de ese producto con stock, sin vencer y recibidos hasta esa fecha.")
             return
@@ -1532,9 +1636,10 @@ class Aplicacion:
         if len(tabla) == 0:
             print("No hay lotes registrados.")
             return
-        print(f"{'Lote':6}{'Producto':20}{'Disponible':>10}  {'Vence':12}{'Dias':>5}  Estado")
+        print(f"{'Lote':6}{'Producto':20}{'Condicion':12}{'Disponible':>10}  {'Vence':12}{'Dias':>5}"
+              f"  Estado")
         for i in tabla.index:
-            print(f"{tabla.loc[i, 'lote']:6}{tabla.loc[i, 'producto']:20}"
+            print(f"{tabla.loc[i, 'lote']:6}{tabla.loc[i, 'producto']:20}{tabla.loc[i, 'condicion']:12}"
                   f"{tabla.loc[i, 'disponible']:10.2f}  {tabla.loc[i, 'vence']:12}"
                   f"{tabla.loc[i, 'dias']:5}  {tabla.loc[i, 'estado']}")
 
